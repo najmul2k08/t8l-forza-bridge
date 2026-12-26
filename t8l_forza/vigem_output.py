@@ -120,13 +120,14 @@ def check_hidhide_status() -> Tuple[bool, bool, str]:
     try:
         res = subprocess.run(
             [str(cli), "--cloak-state"],
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
-            timeout=4,
+            timeout=2,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         out = ((res.stdout or "") + (res.stderr or "")).strip().lower()
-        cloak_on = "true" in out or "on" in out
+        cloak_on = "--cloak-on" in out or "true" in out
         if cloak_on:
             return True, True, "HidHide active (raw T8L hidden from Forza)."
         return True, False, "HidHide installed, cloaking OFF."
@@ -183,6 +184,8 @@ def _find_t8l_hid_instance_ids() -> List[str]:
 
 def configure_hidhide_for_t8l() -> Tuple[bool, str]:
     """Allowlist this Python runtime in HidHide and cloak the raw T8L HID device from games."""
+    import tempfile
+
     cli = find_hidhide_cli()
     if cli is None:
         return False, "HidHideCLI.exe not found. Install HidHide first."
@@ -200,22 +203,27 @@ def configure_hidhide_for_t8l() -> Tuple[bool, str]:
     }
     valid_exes = [str(p) for p in exe_paths if p.exists()]
 
-    cmds: List[str] = []
+    lines: List[str] = [f'& "{cli}" --inv-off < NUL']
     for exe in valid_exes:
-        cmds.append(f'& "{cli}" --app-reg "{exe}"')
+        lines.append(f'& "{cli}" --app-reg "{exe}" < NUL')
     for dev_id in instance_ids:
-        cmds.append(f'& "{cli}" --dev-hide "{dev_id}"')
-    cmds.append(f'& "{cli}" --cloak-on')
-    script_body = "; ".join(cmds)
+        lines.append(f'& "{cli}" --dev-hide "{dev_id}" < NUL')
+    lines.append(f'& "{cli}" --cloak-on < NUL')
 
+    ps1_path: Optional[Path] = None
     try:
-        ps_elevate = (
-            f"Start-Process -FilePath 'powershell.exe' "
-            f"-ArgumentList '-NoProfile -ExecutionPolicy Bypass -Command {script_body}' "
-            f"-Verb RunAs -Wait"
-        )
+        with tempfile.NamedTemporaryFile("w", suffix=".ps1", delete=False, encoding="utf-8") as f:
+            f.write("\n".join(lines) + "\n")
+            ps1_path = Path(f.name)
+
         res = subprocess.run(
-            ["powershell", "-NoProfile", "-Command", ps_elevate],
+            [
+                "powershell",
+                "-NoProfile",
+                "-Command",
+                f"Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','{ps1_path}' -Verb RunAs -Wait",
+            ],
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             timeout=60,
@@ -225,6 +233,12 @@ def configure_hidhide_for_t8l() -> Tuple[bool, str]:
         return False, f"HidHide configuration failed: {(res.stderr or res.stdout).strip()}"
     except Exception as exc:
         return False, f"HidHide configuration cancelled or failed: {exc}"
+    finally:
+        if ps1_path is not None:
+            try:
+                ps1_path.unlink(missing_ok=True)
+            except Exception:
+                pass
 
 
 class ViGEmXboxBackend:

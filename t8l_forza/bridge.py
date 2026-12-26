@@ -348,6 +348,16 @@ class BridgeController:
             return copy.deepcopy(self._profile)
 
     def _run_loop(self) -> None:
+        # Boost thread priority on Windows so Forza Horizon 6 never starves input polling.
+        try:
+            import ctypes
+
+            kernel32 = ctypes.windll.kernel32
+            handle = kernel32.GetCurrentThread()
+            kernel32.SetThreadPriority(handle, 2)  # THREAD_PRIORITY_HIGHEST
+        except Exception:
+            pass
+
         backend = self._input_factory()
         devices: List[JoystickDeviceInfo] = []
         last_scan = 0.0
