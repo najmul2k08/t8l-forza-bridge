@@ -166,14 +166,18 @@ def install_hidhide_via_winget() -> Tuple[bool, str]:
 
 
 def _find_t8l_hid_instance_ids() -> List[str]:
-    """Find HID game controller device instance IDs matching RadioMaster / OpenTX / STM32 / N32G."""
+    """Find HID game controller device instance IDs for the physical RC radio (excluding Xbox/ViGEm)."""
     ps_cmd = (
         "Get-PnpDevice -Status OK -Class HIDClass -ErrorAction SilentlyContinue | "
-        "Where-Object { $_.FriendlyName -like '*game controller*' -or $_.InstanceId -like '*VID_03EB&PID_6200*' -or $_.InstanceId -like '*VID_0483*' -or $_.InstanceId -like '*VID_1209*' } | "
-        "Select-Object -ExpandProperty InstanceId"
+        "Where-Object { "
+        "$_.InstanceId -like 'HID\\*' -and "
+        "$_.InstanceId -notlike '*VID_045E*' -and "
+        "($_.FriendlyName -like '*game controller*' -or $_.InstanceId -like '*VID_03EB&PID_6200*' -or $_.InstanceId -like '*VID_0483*' -or $_.InstanceId -like '*VID_1209*') "
+        "} | Select-Object -ExpandProperty InstanceId"
     )
     res = subprocess.run(
         ["powershell", "-NoProfile", "-Command", ps_cmd],
+        stdin=subprocess.DEVNULL,
         capture_output=True,
         text=True,
         timeout=6,
@@ -203,40 +207,50 @@ def configure_hidhide_for_t8l() -> Tuple[bool, str]:
     }
     valid_exes = [str(p) for p in exe_paths if p.exists()]
 
-    lines: List[str] = [f'& "{cli}" --inv-off < NUL']
+    log_path = Path(tempfile.gettempdir()) / "t8l_hidhide_setup.log"
+    lines: List[str] = [
+        "@echo off",
+        f'echo Configuring HidHide... > "{log_path}"',
+        f'"{cli}" --inv-off < NUL >> "{log_path}" 2>&1',
+    ]
     for exe in valid_exes:
-        lines.append(f'& "{cli}" --app-reg "{exe}" < NUL')
+        lines.append(f'"{cli}" --app-reg "{exe}" < NUL >> "{log_path}" 2>&1')
     for dev_id in instance_ids:
-        lines.append(f'& "{cli}" --dev-hide "{dev_id}" < NUL')
-    lines.append(f'& "{cli}" --cloak-on < NUL')
+        lines.append(f'"{cli}" --dev-hide "{dev_id}" < NUL >> "{log_path}" 2>&1')
+    lines.append(f'"{cli}" --cloak-on < NUL >> "{log_path}" 2>&1')
+    lines.append(f'"{cli}" --cloak-state < NUL >> "{log_path}" 2>&1')
 
-    ps1_path: Optional[Path] = None
+    cmd_path: Optional[Path] = None
     try:
-        with tempfile.NamedTemporaryFile("w", suffix=".ps1", delete=False, encoding="utf-8") as f:
-            f.write("\n".join(lines) + "\n")
-            ps1_path = Path(f.name)
+        with tempfile.NamedTemporaryFile("w", suffix=".cmd", delete=False, encoding="utf-8") as f:
+            f.write("\r\n".join(lines) + "\r\n")
+            cmd_path = Path(f.name)
 
         res = subprocess.run(
             [
                 "powershell",
                 "-NoProfile",
                 "-Command",
-                f"Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','{ps1_path}' -Verb RunAs -Wait",
+                f"Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', '\"{cmd_path}\"' -Verb RunAs -Wait",
             ],
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             timeout=60,
         )
-        if res.returncode == 0:
-            return True, f"HidHide configured! Hidden {len(instance_ids)} raw T8L device(s) from Forza Horizon 6. Restart Forza if it is open."
-        return False, f"HidHide configuration failed: {(res.stderr or res.stdout).strip()}"
+        _installed, cloak_on, status_msg = check_hidhide_status()
+        if res.returncode == 0 and cloak_on:
+            return True, f"HidHide ACTIVE! Hidden {len(instance_ids)} raw T8L device(s) ({instance_ids[0]}) from Forza Horizon 6. Restart Forza if it is open."
+        log_detail = ""
+        if log_path.exists():
+            log_detail = log_path.read_text(encoding="utf-8", errors="ignore").strip()
+        return False, f"HidHide cloaking is still OFF ({status_msg}). {log_detail or (res.stderr or res.stdout).strip()}"
     except Exception as exc:
         return False, f"HidHide configuration cancelled or failed: {exc}"
     finally:
-        if ps1_path is not None:
+        if cmd_path is not None:
             try:
-                ps1_path.unlink(missing_ok=True)
+                cmd_path.unlink(missing_ok=True)
             except Exception:
                 pass
 
