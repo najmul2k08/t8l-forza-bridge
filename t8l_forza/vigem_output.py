@@ -186,10 +186,47 @@ def _find_t8l_hid_instance_ids() -> List[str]:
     return [line.strip() for line in (res.stdout or "").splitlines() if line.strip()]
 
 
-def configure_hidhide_for_t8l() -> Tuple[bool, str]:
-    """Allowlist this Python runtime in HidHide and cloak the raw T8L HID device from games."""
+def _run_elevated_hidhide_cmd(lines: List[str], log_name: str = "t8l_hidhide_setup.log") -> Tuple[int, str]:
+    """Write and run an elevated .cmd script for HidHideCLI and return (exit_code, log_text)."""
     import tempfile
 
+    log_path = Path(tempfile.gettempdir()) / log_name
+    script_lines = ["@echo off", f'echo Running HidHide command... > "{log_path}"']
+    for line in lines:
+        script_lines.append(f'{line} >> "{log_path}" 2>&1')
+
+    cmd_path: Optional[Path] = None
+    try:
+        with tempfile.NamedTemporaryFile("w", suffix=".cmd", delete=False, encoding="utf-8") as f:
+            f.write("\r\n".join(script_lines) + "\r\n")
+            cmd_path = Path(f.name)
+
+        res = subprocess.run(
+            [
+                "powershell",
+                "-NoProfile",
+                "-Command",
+                f"Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', '\"{cmd_path}\"' -Verb RunAs -Wait",
+            ],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        log_detail = ""
+        if log_path.exists():
+            log_detail = log_path.read_text(encoding="utf-8", errors="ignore").strip()
+        return res.returncode, (log_detail or (res.stderr or res.stdout).strip())
+    finally:
+        if cmd_path is not None:
+            try:
+                cmd_path.unlink(missing_ok=True)
+            except Exception:
+                pass
+
+
+def configure_hidhide_for_t8l() -> Tuple[bool, str]:
+    """Allowlist this Python runtime in HidHide and cloak the raw T8L HID device from games."""
     cli = find_hidhide_cli()
     if cli is None:
         return False, "HidHideCLI.exe not found. Install HidHide first."
@@ -207,52 +244,42 @@ def configure_hidhide_for_t8l() -> Tuple[bool, str]:
     }
     valid_exes = [str(p) for p in exe_paths if p.exists()]
 
-    log_path = Path(tempfile.gettempdir()) / "t8l_hidhide_setup.log"
-    lines: List[str] = [
-        "@echo off",
-        f'echo Configuring HidHide... > "{log_path}"',
-        f'"{cli}" --inv-off < NUL >> "{log_path}" 2>&1',
-    ]
+    lines: List[str] = [f'"{cli}" --inv-off < NUL']
     for exe in valid_exes:
-        lines.append(f'"{cli}" --app-reg "{exe}" < NUL >> "{log_path}" 2>&1')
+        lines.append(f'"{cli}" --app-reg "{exe}" < NUL')
     for dev_id in instance_ids:
-        lines.append(f'"{cli}" --dev-hide "{dev_id}" < NUL >> "{log_path}" 2>&1')
-    lines.append(f'"{cli}" --cloak-on < NUL >> "{log_path}" 2>&1')
-    lines.append(f'"{cli}" --cloak-state < NUL >> "{log_path}" 2>&1')
+        lines.append(f'"{cli}" --dev-hide "{dev_id}" < NUL')
+    lines.append(f'"{cli}" --cloak-on < NUL')
+    lines.append(f'"{cli}" --cloak-state < NUL')
 
-    cmd_path: Optional[Path] = None
     try:
-        with tempfile.NamedTemporaryFile("w", suffix=".cmd", delete=False, encoding="utf-8") as f:
-            f.write("\r\n".join(lines) + "\r\n")
-            cmd_path = Path(f.name)
-
-        res = subprocess.run(
-            [
-                "powershell",
-                "-NoProfile",
-                "-Command",
-                f"Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', '\"{cmd_path}\"' -Verb RunAs -Wait",
-            ],
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            text=True,
-            timeout=60,
-        )
+        rc, detail = _run_elevated_hidhide_cmd(lines)
         _installed, cloak_on, status_msg = check_hidhide_status()
-        if res.returncode == 0 and cloak_on:
+        if rc == 0 and cloak_on:
             return True, f"HidHide ACTIVE! Hidden {len(instance_ids)} raw T8L device(s) ({instance_ids[0]}) from Forza Horizon 6. Restart Forza if it is open."
-        log_detail = ""
-        if log_path.exists():
-            log_detail = log_path.read_text(encoding="utf-8", errors="ignore").strip()
-        return False, f"HidHide cloaking is still OFF ({status_msg}). {log_detail or (res.stderr or res.stdout).strip()}"
+        return False, f"HidHide cloaking is still OFF ({status_msg}). {detail}"
     except Exception as exc:
         return False, f"HidHide configuration cancelled or failed: {exc}"
-    finally:
-        if cmd_path is not None:
-            try:
-                cmd_path.unlink(missing_ok=True)
-            except Exception:
-                pass
+
+
+def disable_hidhide_cloak() -> Tuple[bool, str]:
+    """Turn HidHide cloaking OFF so FPV simulators (Liftoff, VelociDrone, etc.) see the raw T8L."""
+    cli = find_hidhide_cli()
+    if cli is None:
+        return False, "HidHideCLI.exe not found."
+
+    lines = [
+        f'"{cli}" --cloak-off < NUL',
+        f'"{cli}" --cloak-state < NUL',
+    ]
+    try:
+        rc, detail = _run_elevated_hidhide_cmd(lines)
+        _installed, cloak_on, status_msg = check_hidhide_status()
+        if rc == 0 and not cloak_on:
+            return True, "HidHide OFF — your RadioMaster T8L is now visible to Liftoff and other FPV sims! Restart Liftoff if it is open."
+        return False, f"Could not disable HidHide ({status_msg}). {detail}"
+    except Exception as exc:
+        return False, f"HidHide toggle cancelled or failed: {exc}"
 
 
 class ViGEmXboxBackend:

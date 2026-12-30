@@ -27,6 +27,7 @@ from t8l_forza.vigem_output import (
     check_hidhide_status,
     check_vigembus_driver,
     configure_hidhide_for_t8l,
+    disable_hidhide_cloak,
     install_hidhide_via_winget,
     install_vigembus_via_winget,
 )
@@ -901,15 +902,15 @@ class T8LForzaApp:
             self.hidhide_btn.configure(text="Install HidHide (Fix Glitch)")
         elif cloak_on:
             self.hidhide_badge.configure(text="  HidHide ACTIVE  ", bg="#123828", fg=GREEN)
-            self.hidhide_btn.configure(text="Re-Hide T8L")
+            self.hidhide_btn.configure(text="Unhide T8L (for FPV Sims)")
         else:
-            self.hidhide_badge.configure(text="  HidHide READY  ", bg="#1e2d40", fg=BLUE)
+            self.hidhide_badge.configure(text="  HidHide OFF  ", bg="#1e2d40", fg=BLUE)
             self.hidhide_btn.configure(text="Hide T8L from Forza")
         if msg:
             self.status_var.set(msg)
 
     def _on_hidhide_action(self) -> None:
-        installed, _cloak_on, _ = check_hidhide_status()
+        installed, cloak_on, _ = check_hidhide_status()
         self.hidhide_btn.configure(state="disabled")
         if not installed:
             self.status_var.set("Installing Nefarius HidHide via winget (approve UAC prompt if shown)...")
@@ -919,6 +920,14 @@ class T8LForzaApp:
                 self.root.after(0, lambda: self._finish_hidhide_action(ok, msg))
 
             threading.Thread(target=_install_worker, daemon=True).start()
+        elif cloak_on:
+            self.status_var.set("Turning HidHide OFF so Liftoff and other FPV sims can see your T8L...")
+
+            def _unhide_worker() -> None:
+                ok, msg = disable_hidhide_cloak()
+                self.root.after(0, lambda: self._finish_hidhide_action(ok, msg))
+
+            threading.Thread(target=_unhide_worker, daemon=True).start()
         else:
             self.status_var.set("Configuring HidHide to hide raw T8L from Forza Horizon 6...")
 
