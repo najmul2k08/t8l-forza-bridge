@@ -36,14 +36,15 @@ def build_builtin_presets() -> Dict[str, ControllerProfile]:
         name="T8L Out-of-Box Racing (Left X Steer + Right Y Gas/Brake)",
         description=(
             "Best with stock T8L springs (no hardware mod needed): Left Stick Left/Right steers, "
-            "Right Stick Up/Down controls Gas & Brake, Right Stick Left/Right looks around."
+            "Left Stick Up/Down browses Map/Menus, Right Stick Up/Down controls Gas & Brake (camera look disabled)."
         ),
         preferred_device_name="RadioMaster",
         throttle_mode="center_split",
         steering=RoleAxisConfig(axis=3, deadzone=0.02, outer_deadzone=0.02, anti_deadzone=0.0, expo=0.22, sensitivity=1.0, smoothing=0.0),
+        left_y=RoleAxisConfig(axis=2, deadzone=0.12, outer_deadzone=0.02, anti_deadzone=0.0, expo=0.10, sensitivity=1.0, smoothing=0.0),
         throttle=RoleAxisConfig(axis=1, deadzone=0.02, outer_deadzone=0.02, anti_deadzone=0.0, expo=0.05, sensitivity=1.0, smoothing=0.0),
         brake=RoleAxisConfig(axis=None, deadzone=0.02, outer_deadzone=0.02, anti_deadzone=0.0, expo=0.05, sensitivity=1.0, smoothing=0.0),
-        camera_x=RoleAxisConfig(axis=0, deadzone=0.08, outer_deadzone=0.02, anti_deadzone=0.0, expo=0.20, sensitivity=0.85, smoothing=0.05),
+        camera_x=RoleAxisConfig(axis=None, deadzone=0.08, outer_deadzone=0.02, anti_deadzone=0.0, expo=0.20, sensitivity=0.85, smoothing=0.05),
         camera_y=RoleAxisConfig(axis=None, deadzone=0.08, outer_deadzone=0.02, anti_deadzone=0.0, expo=0.20, sensitivity=0.85, smoothing=0.05),
         buttons=_default_t8l_buttons(),
     )

@@ -140,6 +140,7 @@ class MappingEngine:
         p = self._profile
 
         steer_x = self._read_bipolar_role("steering", p.steering, snapshot)
+        steer_y = self._read_bipolar_role("left_y", p.left_y, snapshot)
         cam_x = self._read_bipolar_role("camera_x", p.camera_x, snapshot)
         cam_y = self._read_bipolar_role("camera_y", p.camera_y, snapshot)
 
@@ -177,7 +178,7 @@ class MappingEngine:
 
         return XboxOutputState(
             left_x=steer_x,
-            left_y=0.0,
+            left_y=steer_y,
             right_x=cam_x,
             right_y=cam_y,
             left_trigger=brake_lt,

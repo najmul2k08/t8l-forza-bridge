@@ -109,6 +109,11 @@ class ControllerProfile:
             axis=3, deadzone=0.05, outer_deadzone=0.02, expo=0.35, sensitivity=1.0, smoothing=0.12
         )
     )
+    left_y: RoleAxisConfig = field(
+        default_factory=lambda: RoleAxisConfig(
+            axis=None, deadzone=0.12, outer_deadzone=0.02, anti_deadzone=0.0, expo=0.10, sensitivity=1.0, smoothing=0.0
+        )
+    )
     throttle: RoleAxisConfig = field(
         default_factory=lambda: RoleAxisConfig(
             axis=1, deadzone=0.06, outer_deadzone=0.02, expo=0.15, sensitivity=1.0, smoothing=0.08
@@ -182,6 +187,7 @@ class ControllerProfile:
             preferred_device_name=data.get("preferred_device_name", ""),
             throttle_mode=data.get("throttle_mode", "center_split"),
             steering=_role("steering", defaults.steering),
+            left_y=_role("left_y", defaults.left_y),
             throttle=_role("throttle", defaults.throttle),
             brake=_role("brake", defaults.brake),
             camera_x=_role("camera_x", defaults.camera_x),

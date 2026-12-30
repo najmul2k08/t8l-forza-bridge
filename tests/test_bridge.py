@@ -61,6 +61,7 @@ def test_mapping_engine_center_split_and_aux_pulse():
     profile = ControllerProfile(
         throttle_mode="center_split",
         steering=RoleAxisConfig(axis=0, deadzone=0.0, outer_deadzone=0.0, expo=0.0, sensitivity=1.0, smoothing=0.0),
+        left_y=RoleAxisConfig(axis=2, deadzone=0.0, outer_deadzone=0.0, expo=0.0, sensitivity=1.0, smoothing=0.0),
         throttle=RoleAxisConfig(axis=1, deadzone=0.0, outer_deadzone=0.0, expo=0.0, sensitivity=1.0, smoothing=0.0),
         brake=RoleAxisConfig(axis=None),
         camera_x=RoleAxisConfig(axis=None),
@@ -73,16 +74,17 @@ def test_mapping_engine_center_split_and_aux_pulse():
     )
     engine = MappingEngine(profile)
 
-    # Frame 1: steer right + gas + A held + aux switch flipped high (triggers pulse B) + hat up
+    # Frame 1: steer right + map Y up + gas + A held + aux switch flipped high (triggers pulse B) + hat up
     s1 = RawInputSnapshot(
         connected=True,
         device_name="RadioMaster T8L",
-        axes=[0.5, 0.8, 0.0, 0.0, 0.9],
+        axes=[0.5, 0.8, 0.6, 0.0, 0.9],
         buttons=[True, False],
         hats=[(0, 1)],
     )
     out1 = engine.process(s1, now_s=10.0)
     assert out1.left_x == 0.5
+    assert out1.left_y == 0.6
     assert out1.right_trigger == 0.8
     assert out1.left_trigger == 0.0
     assert out1.pressed_buttons == {"A", "B", "DPAD_UP"}

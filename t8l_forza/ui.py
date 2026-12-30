@@ -383,6 +383,7 @@ class T8LForzaApp:
         self._role_widgets: Dict[str, dict] = {}
         roles = [
             ("steering", "Steering (LS X)"),
+            ("left_y", "Map / Menu Up/Down (LS Y)"),
             ("throttle", "Throttle / Gas (RT)"),
             ("brake", "Brake Axis (LT)"),
             ("camera_x", "Look Left/Right (RS X)"),
@@ -667,6 +668,7 @@ class T8LForzaApp:
 
             role_map: Dict[str, RoleAxisConfig] = {
                 "steering": self.profile.steering,
+                "left_y": self.profile.left_y,
                 "throttle": self.profile.throttle,
                 "brake": self.profile.brake,
                 "camera_x": self.profile.camera_x,
@@ -719,6 +721,7 @@ class T8LForzaApp:
             )
 
         self.profile.steering = _read_role("steering", self.profile.steering)
+        self.profile.left_y = _read_role("left_y", self.profile.left_y)
         self.profile.throttle = _read_role("throttle", self.profile.throttle)
         self.profile.brake = _read_role("brake", self.profile.brake)
         self.profile.camera_x = _read_role("camera_x", self.profile.camera_x)
@@ -1106,7 +1109,7 @@ class T8LForzaApp:
         xs = telem.xbox_state
 
         # Steering center-zero bar
-        c.create_text(12, 14, text=f"STEER (LS X): {xs.left_x:+.2f}", fill=TEXT, anchor="w", font=("Segoe UI", 9, "bold"))
+        c.create_text(12, 14, text=f"STEER X: {xs.left_x:+.2f} | MAP Y: {xs.left_y:+.2f}", fill=TEXT, anchor="w", font=("Segoe UI", 9, "bold"))
         bar_x0, bar_x1, bar_y0, bar_y1 = 12, 210, 28, 48
         mid_x = (bar_x0 + bar_x1) / 2
         c.create_rectangle(bar_x0, bar_y0, bar_x1, bar_y1, fill=CARD_ALT, outline=BORDER)
